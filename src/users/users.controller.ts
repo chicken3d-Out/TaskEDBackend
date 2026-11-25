@@ -58,6 +58,12 @@ export class UsersController {
     return this.usersService.savePushToken(user.id, body.token);
   }
 
+  // "Test notifications" button: sends the person one real notification and reports what happened.
+  @Post('me/test-push')
+  testPush(@CurrentUser() user: User) {
+    return this.usersService.testPush(user.id);
+  }
+
   @UseGuards(RolesGuard)
   @Roles(Role.ADMINISTRATOR)
   @Get('pending-approvals')

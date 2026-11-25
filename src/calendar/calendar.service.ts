@@ -64,6 +64,10 @@ export class CalendarService {
         ),
       )
       .catch(() => {});
+    // The publisher gets one too, so they can see it went out to everyone.
+    void this.notificationsService
+      .create(user, NotificationType.CALENDAR_REMINDER, `Published to all users: "${saved.title}" on ${saved.eventDate.toDateString()}`, saved.id, 'Event published')
+      .catch(() => {});
     return saved;
   }
 
@@ -103,9 +107,9 @@ export class CalendarService {
     });
   }
 
-  // Runs daily; notifies every approved AO about events landing within
+  // Runs daily at 7:00 Philippine time; notifies every approved user about events landing within
   // REMINDER_WINDOW_DAYS, once per event.
-  @Cron(CronExpression.EVERY_DAY_AT_7AM)
+  @Cron('0 0 7 * * *', { timeZone: 'Asia/Manila' })
   async sendUpcomingReminders() {
     const now = new Date();
     const windowEnd = new Date(now.getTime() + REMINDER_WINDOW_DAYS * 24 * 60 * 60 * 1000);
@@ -115,12 +119,10 @@ export class CalendarService {
     });
     if (dueEvents.length === 0) return;
 
-    const aos = await this.usersRepo.find({
-      where: { role: Role.ADMIN_OFFICER, status: AccountStatus.APPROVED },
-    });
+    const everyone = (await this.usersRepo.find({ where: { status: AccountStatus.APPROVED } })).filter((u) => !!u.role);
 
     for (const event of dueEvents) {
-      for (const ao of aos) {
+      for (const ao of everyone) {
         await this.notificationsService.create(
           ao,
           NotificationType.CALENDAR_REMINDER,

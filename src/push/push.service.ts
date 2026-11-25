@@ -44,20 +44,35 @@ export class PushService implements OnModuleInit {
     }
   }
 
-  async sendToUser(user: User, title: string, body: string, data?: Record<string, string>) {
-    if (!this.app || !user.pushToken) return;
+  get enabled() {
+    return !!this.app;
+  }
+
+  async sendToUser(
+    user: User,
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+  ): Promise<{ sent: boolean; reason?: string }> {
+    if (!this.app) return { sent: false, reason: 'firebase_off' };
+    if (!user.pushToken) return { sent: false, reason: 'no_token' };
 
     try {
       await admin.messaging(this.app).send({
         token: user.pushToken,
         notification: { title, body },
         data,
+        // High priority + our own channel so the banner pops up (and sounds) even when the
+        // phone is idle or the app is closed. The channel is created by the app at start-up.
+        android: { priority: 'high', notification: { channelId: 'tasked', sound: 'default' } },
       });
+      return { sent: true };
     } catch (err) {
       // A stale/invalid token is common (app reinstalled, permissions
       // revoked, etc.) - log and move on rather than failing the request
       // that triggered this notification in the first place.
       this.logger.warn(`Push send failed for user ${user.id}: ${err}`);
+      return { sent: false, reason: String((err as any)?.code ?? err).slice(0, 120) };
     }
   }
 }
