@@ -631,12 +631,6 @@ export class UsersService implements OnApplicationBootstrap {
     return this.findById(userId);
   }
 
-  async testPush(userId: string) {
-    const user = await this.findById(userId);
-    if (!user) throw new NotFoundException('User not found');
-    return this.notifications.testPush(user);
-  }
-
   async savePushToken(userId: string, token: string): Promise<{ ok: true }> {
     const user = await this.findById(userId);
     if (!user) throw new NotFoundException('User not found');

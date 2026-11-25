@@ -58,20 +58,6 @@ export class NotificationsService {
     return saved;
   }
 
-  // Used by the "Test notifications" button: sends one real notification to the person and
-  // says what happened, so a missing banner can be traced to its cause.
-  async testPush(user: User) {
-    const saved = await this.repo.save(
-      this.repo.create({ user, type: NotificationType.TICKET_UPDATE, message: 'This is a test notification from TaskEd.', relatedEntityId: null }),
-    );
-    this.gateway.pushToUser(user.id, saved);
-    const r = await this.pushService.sendToUser(user, 'TaskEd test', 'If you see this banner, push notifications work.', {
-      type: NotificationType.TICKET_UPDATE,
-      relatedEntityId: '',
-    });
-    return { firebase: this.pushService.enabled, hasToken: !!user.pushToken, sent: r.sent, reason: r.reason ?? null };
-  }
-
   // Same message to many people; one failure never stops the rest.
   async createMany(users: User[], type: NotificationType, message: string, relatedEntityId?: string, title?: string) {
     for (const u of users) {

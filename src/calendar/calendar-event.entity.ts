@@ -42,6 +42,13 @@ export class CalendarEvent {
   @Column({ name: 'reminder_sent', default: false })
   reminderSent: boolean;
 
+  // 1-hour-before and at-start reminders (events that have a time of day)
+  @Column({ name: 'reminder_hour_sent', default: false })
+  reminderHourSent: boolean;
+
+  @Column({ name: 'reminder_start_sent', default: false })
+  reminderStartSent: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
