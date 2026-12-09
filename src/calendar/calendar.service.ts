@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cron } from '@nestjs/schedule';
 import { Between, MoreThanOrEqual, Repository } from 'typeorm';
@@ -20,6 +20,19 @@ export interface UpsertCalendarEventDto {
 // Events are stored in UTC; people read them in Philippine time (UTC+8, no daylight saving).
 // Who is told about an event (push + bell). Teachers and the others simply see it on the calendar.
 const NOTIFIED_ROLES: Role[] = [Role.ADMIN_OFFICER, Role.SCHOOL_HEAD, Role.NON_TEACHING];
+
+// The meeting link of an event must be a Microsoft Teams link.
+const teamsLink = (raw?: string | null): string | null => {
+  const v = (raw ?? '').trim();
+  if (!v) return null;
+  let u: URL;
+  try { u = new URL(v); } catch { throw new BadRequestException('Please paste a Microsoft Teams meeting link.'); }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || !(h === 'teams.microsoft.com' || h === 'teams.live.com' || h === 'teams.microsoft.us' || h.endsWith('.teams.microsoft.us'))) {
+    throw new BadRequestException('Please paste a Microsoft Teams meeting link (it starts with https://teams.microsoft.com/…).');
+  }
+  return v.slice(0, 2000);
+};
 
 const MANILA_MS = 8 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -82,7 +95,7 @@ export class CalendarService implements OnModuleInit {
       title: dto.title,
       description: dto.description,
       eventDate: new Date(dto.eventDate),
-      zoomLink: dto.zoomLink ?? null,
+      zoomLink: teamsLink(dto.zoomLink),
       isAnnouncement: dto.isAnnouncement ?? true,
       createdBy: user,
     });
@@ -124,7 +137,7 @@ export class CalendarService implements OnModuleInit {
       event.reminderHourSent = false;
       event.reminderStartSent = false;
     }
-    if (dto.zoomLink !== undefined) event.zoomLink = dto.zoomLink;
+    if (dto.zoomLink !== undefined) event.zoomLink = teamsLink(dto.zoomLink);
     if (dto.isAnnouncement !== undefined) event.isAnnouncement = dto.isAnnouncement;
 
     const saved = await this.repo.save(event);

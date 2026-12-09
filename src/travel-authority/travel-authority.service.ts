@@ -153,6 +153,8 @@ export class TravelAuthorityService {
   private myTurn(t: TravelAuthority, me: User): 'requester' | 'countersign' | 'recommending' | 'approving' | null {
     if (t.status === 'draft' && t.owner?.id === me.id && t.requester?.id === me.id) return 'requester';
     if (t.status === 'awaiting_requester' && t.requester?.id === me.id) return 'requester';
+    // nobody signs the School Head / District Supervisor step of their own Travel Authority (not even the DS Secretary for the DS)
+    if (t.requester?.id === me.id || t.owner?.id === me.id) return null;
     if (t.status === 'awaiting_countersign' && t.countersignUser?.id === me.id) return 'countersign';
     if (t.status === 'awaiting_recommending' && t.recommendingUser?.id === me.id) return 'recommending';
     if (t.status === 'awaiting_approving' && t.approvingUser?.id === me.id) return 'approving';
