@@ -19,20 +19,22 @@ export class BugReportsService {
 
   private view(b: BugReport) {
     return {
-      id: b.id, title: b.title, description: b.description, page: b.page, userAgent: b.userAgent, status: b.status, adminNote: b.adminNote,
+      id: b.id, title: b.title, description: b.description, photos: b.photos ?? [], page: b.page, userAgent: b.userAgent, status: b.status, adminNote: b.adminNote,
       reporter: b.reporter ? { id: b.reporter.id, name: b.reporter.name, role: b.reporter.role, email: b.reporter.depedEmail ?? b.reporter.username ?? null } : null,
       createdAt: b.createdAt, updatedAt: b.updatedAt,
     };
   }
 
-  async create(me: User, dto: { title?: string; description?: string; page?: string; userAgent?: string }) {
+  async create(me: User, dto: { title?: string; description?: string; page?: string; userAgent?: string; photos?: string[] }) {
     const title = clip(dto.title, 140), description = clip(dto.description, 4000);
     if (title.length < 3) throw new BadRequestException('Give the problem a short title');
     if (description.length < 10) throw new BadRequestException('Describe what happened (at least a sentence)');
-    const rec = await this.repo.save(this.repo.create({ reporter: { id: me.id } as User, title, description, page: clip(dto.page, 300) || null, userAgent: clip(dto.userAgent, 300) || null, status: 'open', adminNote: null }));
+    // pictures are uploaded straight to our image storage first; only those links are accepted (max 3)
+    const photos = (Array.isArray(dto.photos) ? dto.photos : []).map((u) => String(u ?? '').trim()).filter((u) => /^https:\/\/res\.cloudinary\.com\/[^\s]+$/.test(u) && u.length <= 600).slice(0, 3);
+    const rec = await this.repo.save(this.repo.create({ reporter: { id: me.id } as User, title, description, photos, page: clip(dto.page, 300) || null, userAgent: clip(dto.userAgent, 300) || null, status: 'open', adminNote: null }));
     try {
       const admins = await this.users.find({ where: { role: Role.ADMINISTRATOR, status: AccountStatus.APPROVED } });
-      await this.notifications.createMany(admins.filter((a) => a.id !== me.id), NotificationType.TICKET_UPDATE, `${me.name || 'A user'} reported a bug: "${title}"`, `bug:${rec.id}`, 'Bug report');
+      await this.notifications.createMany(admins.filter((a) => a.id !== me.id), NotificationType.TICKET_UPDATE, `${me.name || 'A user'} reported a bug: "${title}"${photos.length ? ` (${photos.length} photo${photos.length > 1 ? 's' : ''})` : ''}`, `bug:${rec.id}`, 'Bug report');
     } catch { /* best effort */ }
     return { id: rec.id, ok: true };
   }

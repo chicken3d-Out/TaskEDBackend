@@ -23,12 +23,14 @@ const NOTIFIED_ROLES: Role[] = [Role.ADMIN_OFFICER, Role.SCHOOL_HEAD, Role.NON_T
 
 // The meeting link of an event must be a Microsoft Teams link.
 const teamsLink = (raw?: string | null): string | null => {
-  const v = (raw ?? '').trim();
-  if (!v) return null;
+  const text = (raw ?? '').trim();
+  if (!text) return null;
+  const urls = (text.match(/https?:\/\/[^\s<>"')]+/gi) ?? []).map((x) => x.replace(/[.,;]+$/, ''));
+  const v = urls[0] ?? text;
   let u: URL;
   try { u = new URL(v); } catch { throw new BadRequestException('Please paste a Microsoft Teams meeting link.'); }
   const h = u.hostname.toLowerCase();
-  if (u.protocol !== 'https:' || !(h === 'teams.microsoft.com' || h === 'teams.live.com' || h === 'teams.microsoft.us' || h.endsWith('.teams.microsoft.us'))) {
+  if (u.protocol !== 'https:' || !(h === 'teams.microsoft.com' || h === 'teams.cloud.microsoft' || h === 'teams.live.com' || h === 'teams.microsoft.us' || h.endsWith('.teams.microsoft.us'))) {
     throw new BadRequestException('Please paste a Microsoft Teams meeting link (it starts with https://teams.microsoft.com/…).');
   }
   return v.slice(0, 2000);
