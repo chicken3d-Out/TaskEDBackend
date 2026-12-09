@@ -73,6 +73,16 @@ export class NotificationsService {
     });
   }
 
+  async markAllRead(userId: string): Promise<{ ok: true }> {
+    await this.repo.createQueryBuilder().update().set({ read: true }).where('user_id = :userId AND "read" = false', { userId }).execute();
+    return { ok: true };
+  }
+
+  async clearAll(userId: string): Promise<{ ok: true }> {
+    await this.repo.createQueryBuilder().delete().where('user_id = :userId', { userId }).execute();
+    return { ok: true };
+  }
+
   async markRead(userId: string, id: string): Promise<Notification | null> {
     const notification = await this.repo.findOne({
       where: { id, user: { id: userId } },

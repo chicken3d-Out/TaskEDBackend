@@ -67,6 +67,11 @@ export class ForumController {
     return this.forumService.reject(user, id, body?.reason);
   }
 
+  @Delete('questions')
+  clearAll(@CurrentUser() user: User) {
+    return this.forumService.clearAll(user);
+  }
+
   @Delete('questions/:id')
   remove(@CurrentUser() user: User, @Param('id') id: string) {
     return this.forumService.remove(user, id);

@@ -15,6 +15,7 @@ export class TravelAuthorityController {
 
   @Get() mine(@CurrentUser() u: User) { return this.service.mine(u); }
   @Get('inbox') inbox(@CurrentUser() u: User) { return this.service.inbox(u); }
+  @Get('signed') signed(@CurrentUser() u: User) { return this.service.signed(u); }
 
   @Get('route')
   route(@CurrentUser() u: User, @Query('outside') outside: string, @Query('requesterId') requesterId?: string) {

@@ -7,6 +7,8 @@ import { createHash } from 'crypto';
 // its side through the signed `allowed_formats` parameter.
 export const ALLOWED_UPLOAD_TYPES: Record<string, string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
   'application/pdf': ['.pdf'],
 };
 
@@ -47,7 +49,7 @@ export class StorageService {
     const { cloudName, apiKey, apiSecret } = this.creds();
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const folder = purpose === 'avatar' ? 'tasked/avatars' : `tasked/attachments/${userId}`;
-    const allowedFormats = purpose === 'avatar' ? 'jpg' : 'jpg,pdf';
+    const allowedFormats = purpose === 'avatar' ? 'jpg' : 'jpg,png,webp,pdf';
 
     // Everything that is sent (except file, api_key and resource_type) must
     // be signed, sorted by name.

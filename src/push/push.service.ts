@@ -64,7 +64,12 @@ export class PushService implements OnModuleInit {
         data,
         // High priority + our own channel so the banner pops up (and sounds) even when the
         // phone is idle or the app is closed. The channel is created by the app at start-up.
-        android: { priority: 'high', notification: { channelId: 'tasked', sound: 'default' } },
+        android: {
+          priority: 'high',
+          // channel 'tasked_dudun' plays the "du-dun" sound (res/raw/dudun.wav); 'icon' is the white TaskEd "T" in the
+          // status bar and beside the message (res/drawable-*/ic_stat_tasked.png), 'color' tints it TaskEd green.
+          notification: { channelId: 'tasked_dudun', sound: 'dudun', icon: 'ic_stat_tasked', color: '#166534' },
+        },
       });
       return { sent: true };
     } catch (err) {
@@ -72,7 +77,8 @@ export class PushService implements OnModuleInit {
       // revoked, etc.) - log and move on rather than failing the request
       // that triggered this notification in the first place.
       this.logger.warn(`Push send failed for user ${user.id}: ${err}`);
-      return { sent: false, reason: String((err as any)?.code ?? err).slice(0, 120) };
+      const e: any = err;
+      return { sent: false, reason: `${e?.code ?? 'error'}: ${String(e?.message ?? err).replace(/\s+/g, ' ')}`.slice(0, 260) };
     }
   }
 }

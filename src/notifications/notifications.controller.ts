@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Patch, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ApprovedGuard } from '../common/guards/approved.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -13,6 +13,16 @@ export class NotificationsController {
   @Get()
   findMine(@CurrentUser() user: User) {
     return this.notificationsService.findForUser(user.id);
+  }
+
+  @Patch('read-all')
+  markAllRead(@CurrentUser() user: User) {
+    return this.notificationsService.markAllRead(user.id);
+  }
+
+  @Delete()
+  clearAll(@CurrentUser() user: User) {
+    return this.notificationsService.clearAll(user.id);
   }
 
   @Patch(':id/read')

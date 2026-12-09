@@ -207,6 +207,10 @@ export class TicketsService {
       throw new ForbiddenException('Only the requesting teacher can upload attachments here');
     }
 
+    if (fileName && !/\.(jpe?g|png|webp|pdf)$/i.test(fileName)) {
+      throw new BadRequestException('Only pictures (JPG, PNG, WEBP) and PDF files can be attached');
+    }
+
     const attachment = this.attachmentsRepo.create({
       ticket,
       uploadedBy: user,

@@ -13,7 +13,7 @@ const MAX_FILENAME_LENGTH = 200;
 export class StorageController {
   constructor(private storageService: StorageService) {}
 
-  // Ticket attachments / update images (JPG or PDF only).
+  // Ticket attachments / update images (a picture or a PDF only).
   @Post('sign')
   signAttachment(@CurrentUser() user: User, @Body() body: { fileName: string; contentType: string }) {
     if (!body.fileName || body.fileName.length > MAX_FILENAME_LENGTH) {
@@ -21,7 +21,7 @@ export class StorageController {
     }
     const allowedExtensions = ALLOWED_UPLOAD_TYPES[body.contentType];
     if (!allowedExtensions) {
-      throw new BadRequestException('Only JPG images and PDF files are accepted');
+      throw new BadRequestException('Only pictures (JPG, PNG, WEBP) and PDF files are accepted');
     }
     const lowerName = body.fileName.toLowerCase();
     if (!allowedExtensions.some((ext) => lowerName.endsWith(ext))) {

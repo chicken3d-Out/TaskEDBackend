@@ -18,6 +18,9 @@ export interface UpsertCalendarEventDto {
 }
 
 // Events are stored in UTC; people read them in Philippine time (UTC+8, no daylight saving).
+// Who is told about an event (push + bell). Teachers and the others simply see it on the calendar.
+const NOTIFIED_ROLES: Role[] = [Role.ADMIN_OFFICER, Role.SCHOOL_HEAD, Role.NON_TEACHING];
+
 const MANILA_MS = 8 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const MIN_MS = 60 * 1000;
@@ -92,7 +95,7 @@ export class CalendarService implements OnModuleInit {
       .find({ where: { status: AccountStatus.APPROVED } })
       .then((all) =>
         this.notificationsService.createMany(
-          all.filter((u) => u.id !== user.id && !!u.role),
+          all.filter((u) => u.id !== user.id && !!u.role && NOTIFIED_ROLES.includes(u.role)),
           NotificationType.CALENDAR_REMINDER,
           `${saved.isAnnouncement ? 'New announcement' : 'New event'}: "${saved.title}" on ${saved.eventDate.toDateString()}`,
           saved.id,
@@ -194,7 +197,7 @@ export class CalendarService implements OnModuleInit {
       else d.event.reminderStartSent = true;
     }
     try {
-      const everyone = (await this.usersRepo.find({ where: { status: AccountStatus.APPROVED } })).filter((u) => !!u.role);
+      const everyone = (await this.usersRepo.find({ where: { status: AccountStatus.APPROVED } })).filter((u) => !!u.role && NOTIFIED_ROLES.includes(u.role));
       for (const d of due) {
         await this.repo.update(d.event.id, {
           reminderSent: d.event.reminderSent,

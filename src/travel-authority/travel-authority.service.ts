@@ -132,6 +132,24 @@ export class TravelAuthorityService {
     };
   }
 
+  // The signer of the step that is waiting is whoever holds that post NOW: if the School Head (or the District
+  // Supervisor) of the school was changed in the accounts after the form was made, the form moves to the new one.
+  // Steps that were already signed are never touched.
+  private async liveSigner(t: TravelAuthority): Promise<void> {
+    const step = t.status === 'awaiting_countersign' ? 'countersign' : t.status === 'awaiting_recommending' ? 'recommending' : t.status === 'awaiting_approving' ? 'approving' : null;
+    if (!step) return;
+    const r = await this.route(t.requester, t.outside);
+    const part = step === 'countersign' ? r.countersign : step === 'recommending' ? r.recommending : r.approving;
+    if (!part) return;
+    const field = step === 'countersign' ? 'countersignUser' : step === 'recommending' ? 'recommendingUser' : 'approvingUser';
+    const nameField = step === 'countersign' ? 'countersignName' : step === 'recommending' ? 'recommendingName' : 'approvingName';
+    const cur: User | null = (t as any)[field] ?? null;
+    if ((cur?.id ?? null) === (part.userId ?? null) && ((t as any)[nameField] ?? '') === (part.name ?? '')) return;
+    (t as any)[field] = part.userId ? await this.users.findOne({ where: { id: part.userId } }) : null;
+    (t as any)[nameField] = part.name ?? '';
+    await this.repo.save(t);
+  }
+
   private myTurn(t: TravelAuthority, me: User): 'requester' | 'countersign' | 'recommending' | 'approving' | null {
     if (t.status === 'draft' && t.owner?.id === me.id && t.requester?.id === me.id) return 'requester';
     if (t.status === 'awaiting_requester' && t.requester?.id === me.id) return 'requester';
@@ -168,21 +186,30 @@ export class TravelAuthorityService {
   async inbox(me: User) {
     this.canUse(me);
     const rows = await this.repo.find({
-      where: [
-        { status: 'awaiting_requester', requester: { id: me.id } },
-        { status: 'awaiting_countersign', countersignUser: { id: me.id } },
-        { status: 'awaiting_recommending', recommendingUser: { id: me.id } },
-        { status: 'awaiting_approving', approvingUser: { id: me.id } },
-        { status: 'awaiting_email', owner: { id: me.id } },
-      ],
+      where: [{ status: 'awaiting_requester', requester: { id: me.id } }, { status: 'awaiting_email', owner: { id: me.id } }],
       order: { updatedAt: 'DESC' },
     });
-    if (me.role === Role.DS_SECRETARY) {
-      const have = new Set(rows.map((r) => r.id));
-      const ds = await this.repo.find({ where: [{ status: 'awaiting_recommending', approvingByEmail: true }, { status: 'awaiting_approving', approvingByEmail: false }], order: { updatedAt: 'DESC' } });
-      for (const t of ds) if (!have.has(t.id)) rows.push(t);
+    // the ones waiting for a signature: only the person who holds the post today sees them
+    const open = await this.repo.find({ where: [{ status: 'awaiting_countersign' }, { status: 'awaiting_recommending' }, { status: 'awaiting_approving' }], order: { updatedAt: 'DESC' } });
+    for (const t of open) {
+      try { await this.liveSigner(t); } catch { /* keep the saved signer */ }
+      if (this.myTurn(t, me) && !rows.some((r) => r.id === t.id)) rows.push(t);
     }
     return this.withAttachments(rows.map((t) => this.view(t, me, false)));
+  }
+
+  // Everything I have already signed as School Head / District Supervisor (or for the District Supervisor, as the DS Secretary).
+  async signed(me: User) {
+    this.canUse(me);
+    const rows = await this.repo.find({ where: [{ status: 'awaiting_recommending' }, { status: 'awaiting_approving' }, { status: 'awaiting_email' }, { status: 'emailed' }, { status: 'approved' }], order: { updatedAt: 'DESC' } });
+    const ds = me.role === Role.DS_SECRETARY;
+    const mine = rows.filter((t) => {
+      const ok = (sig: TaSignature | null, stepUser: User | null, dsStep: boolean) => !!sig && (sig.by ? sig.by === me.id : stepUser?.id === me.id || (ds && dsStep));
+      return ok(t.sigCountersign, t.countersignUser, false)
+        || ok(t.sigRecommending, t.recommendingUser, t.approvingByEmail)
+        || ok(t.sigApproving, t.approvingUser, !t.approvingByEmail);
+    });
+    return this.withAttachments(mine.map((t) => this.view(t, me, false)));
   }
 
   private async load(id: string): Promise<TravelAuthority> {
@@ -193,6 +220,7 @@ export class TravelAuthorityService {
 
   async get(me: User, id: string) {
     const t = await this.load(id);
+    try { await this.liveSigner(t); } catch { /* keep the saved signer */ }
     if (!this.involved(t, me)) throw new ForbiddenException('This Travel Authority is not yours');
     const v: any = this.view(t, me, true);
     v.attachments = await this.attachmentList(id);
@@ -273,6 +301,7 @@ export class TravelAuthorityService {
   async sign(me: User, id: string, dto: { x?: number; y?: number; scale?: number }) {
     this.canUse(me);
     const t = await this.load(id);
+    await this.liveSigner(t);
     const turn = this.myTurn(t, me);
     if (!turn) throw new ForbiddenException('It is not your turn to sign this');
     const x = Number(dto.x), y = Number(dto.y);
@@ -289,7 +318,7 @@ export class TravelAuthorityService {
     }
     if (!img) throw new BadRequestException('Add your signature in My profile first');
     const sc = Number(dto.scale);
-    const sig: TaSignature = { img, x, y, scale: sc >= 0.3 && sc <= 3 ? Math.round(sc * 100) / 100 : undefined, at: new Date().toISOString() };
+    const sig: TaSignature = { by: me.id, img, x, y, scale: sc >= 0.3 && sc <= 3 ? Math.round(sc * 100) / 100 : undefined, at: new Date().toISOString() };
 
     if (turn === 'requester') {
       if (!t.data.name || !t.data.purpose || !t.data.destination) throw new BadRequestException('Fill in the name, purpose and destination first');
@@ -309,6 +338,7 @@ export class TravelAuthorityService {
       t.sigApproving = sig;
       t.status = 'approved';
     }
+    await this.liveSigner(t); // the next signer is whoever holds that post today
     t.rev += 1;
     await this.repo.save(t);
     await this.afterSign(t, me);

@@ -276,6 +276,17 @@ export class ForumService {
     return { ok: true };
   }
 
+  // Administrator: empty the whole forum (every question, reply and vote).
+  async clearAll(admin: User) {
+    this.assertIsAdmin(admin);
+    await this.dataSource.transaction(async (m) => {
+      await m.getRepository(ForumVote).createQueryBuilder().delete().execute();
+      await m.getRepository(ForumQuestion).createQueryBuilder().delete().execute(); // replies cascade
+    });
+    this.realtimeGateway.broadcast('forum:changed', {});
+    return { ok: true };
+  }
+
   // Toggle-able voting: casting the same value again removes the vote;
   // casting the opposite value flips it; casting a fresh value records it.
   // Runs in a transaction since it touches both the vote row and the
