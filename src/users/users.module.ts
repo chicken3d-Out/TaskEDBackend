@@ -1,3 +1,4 @@
+import { UserCacheSubscriber } from './user-cache';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './user.entity';
@@ -9,7 +10,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 @Module({
   imports: [TypeOrmModule.forFeature([User]), SchoolsModule, NotificationsModule],
   controllers: [UsersController],
-  providers: [UsersService],
+  providers: [UsersService, UserCacheSubscriber],
   exports: [UsersService],
 })
 export class UsersModule {}

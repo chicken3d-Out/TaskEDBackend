@@ -87,23 +87,32 @@ export class DashboardService {
       byRole: Record<string, number>;
     } = null;
     if (user.role === Role.ADMINISTRATOR) {
-      const users = await this.usersRepo.find();
+      // Counted by the database in one grouped query (it used to load every user, signatures included).
+      const [groups, schoolCount, pendingQuestions] = await Promise.all([
+        this.usersRepo
+          .createQueryBuilder('u')
+          .select('u.role', 'role')
+          .addSelect('u.status', 'status')
+          .addSelect('u.registrationComplete', 'rc')
+          .addSelect('COUNT(*)', 'n')
+          .groupBy('u.role')
+          .addGroupBy('u.status')
+          .addGroupBy('u.registrationComplete')
+          .getRawMany<{ role: string | null; status: string; rc: boolean; n: string }>(),
+        this.schoolsRepo.count(),
+        this.questionsRepo.count({ where: { status: ForumQuestionStatus.PENDING } }),
+      ]);
       const byRole: Record<string, number> = {};
-      for (const u of users) {
-        const key = u.role ?? 'unassigned';
-        byRole[key] = (byRole[key] ?? 0) + 1;
+      let totalUsers = 0;
+      let pendingUsers = 0;
+      for (const g of groups) {
+        const n = Number(g.n);
+        const key = g.role ?? 'unassigned';
+        byRole[key] = (byRole[key] ?? 0) + n;
+        totalUsers += n;
+        if (g.status === AccountStatus.PENDING && g.rc) pendingUsers += n;
       }
-      admin = {
-        pendingUsers: users.filter(
-          (u) => u.status === AccountStatus.PENDING && u.registrationComplete,
-        ).length,
-        totalUsers: users.length,
-        schools: await this.schoolsRepo.count(),
-        pendingQuestions: await this.questionsRepo.count({
-          where: { status: ForumQuestionStatus.PENDING },
-        }),
-        byRole,
-      };
+      admin = { pendingUsers, totalUsers, schools: schoolCount, pendingQuestions, byRole };
     }
 
     // School account / AO: personnel counts and document progress per school.
@@ -118,12 +127,14 @@ export class DashboardService {
     if (user.role === Role.SCHOOL || user.role === Role.SCHOOL_HEAD || user.role === Role.ADMIN_OFFICER) {
       const mine = user.role === Role.SCHOOL || user.role === Role.SCHOOL_HEAD ? (user.school ? [user.school] : []) : (user.assignedSchools ?? []);
       const types = await this.typesRepo.find({ where: { active: true } });
-      schoolsInfo = [];
-      for (const s of mine) {
-        const atSchool = await this.usersRepo.find({ where: { school: { id: s.id } } });
-        const files = await this.filesRepo.find({ where: { school: { id: s.id } } });
+      // every school's two lookups run at the same time
+      schoolsInfo = await Promise.all(mine.map(async (s) => {
+        const [atSchool, files] = await Promise.all([
+          this.usersRepo.find({ where: { school: { id: s.id } } }),
+          this.filesRepo.find({ where: { school: { id: s.id } } }),
+        ]);
         const done = new Set(files.filter((f) => types.some((t) => t.id === f.documentType.id)).map((f) => f.documentType.id));
-        schoolsInfo.push({
+        return {
           id: s.id,
           name: s.name,
           teachers: atSchool.filter((u) => u.role === Role.TEACHER && u.status === AccountStatus.APPROVED).length,
@@ -132,8 +143,8 @@ export class DashboardService {
           ).length,
           documentsUploaded: done.size,
           documentsTotal: types.length,
-        });
-      }
+        };
+      }));
     }
 
     return {

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UsersService } from '../users/users.service';
+import { cachedUser } from '../users/user-cache';
 
 export interface JwtPayload {
   sub: string; // user id
@@ -25,7 +26,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   // the JWT payload, so a role change or approval takes effect immediately
   // without waiting for the token to expire.
   async validate(payload: JwtPayload) {
-    const user = await this.usersService.findById(payload.sub);
+    // kept for a few seconds and shared between requests that arrive together (see user-cache.ts)
+    const user = await cachedUser(payload.sub, () => this.usersService.findById(payload.sub));
     if (!user) throw new UnauthorizedException('User no longer exists');
     return user;
   }

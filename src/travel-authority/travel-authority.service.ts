@@ -1,3 +1,4 @@
+import { dropCachedUser } from '../users/user-cache';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { TravelAttachment } from './travel-attachment.entity';
@@ -508,6 +509,7 @@ export class TravelAuthorityService {
       if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature) || signature.length > MAX_SIG) throw new BadRequestException('The signature must be a PNG image under 300 KB');
     }
     await this.users.update({ id: me.id }, { signature });
+    dropCachedUser(me.id);
     return { signature };
   }
 

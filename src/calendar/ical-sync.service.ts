@@ -1,3 +1,4 @@
+import { dropCachedUser } from '../users/user-cache';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -133,11 +134,13 @@ export class IcalSyncService {
     const url = IcalSyncService.validateUrl(rawUrl);
     await this.fetchIcs(url); // fails with a clear message if it is wrong
     await this.usersRepo.update(user.id, { calendarIcalUrl: encryptToken(url), calendarLinked: true } as any);
+    dropCachedUser(user.id);
     return this.sync(user, true);
   }
 
   async unlink(user: User) {
     await this.usersRepo.update(user.id, { calendarIcalUrl: null, calendarLinked: false } as any);
+    dropCachedUser(user.id);
     await this.eventsRepo.delete({ user: { id: user.id } });
     this.lastSync.delete(user.id);
     return { ok: true };

@@ -1,3 +1,4 @@
+import { dropCachedUser } from './user-cache';
 import {
   BadRequestException,
   ConflictException,
@@ -143,6 +144,7 @@ export class UsersService implements OnApplicationBootstrap {
       throw new BadRequestException('Current password is incorrect');
     }
     await this.usersRepo.update(user.id, { passwordHash: await bcrypt.hash(newPassword, 10) });
+    dropCachedUser(user.id);
     return { ok: true };
   }
 
@@ -153,6 +155,7 @@ export class UsersService implements OnApplicationBootstrap {
     if (!target.username) throw new BadRequestException('Only password accounts can be reset');
     this.assertPasswordStrong(newPassword);
     await this.usersRepo.update(target.id, { passwordHash: await bcrypt.hash(newPassword, 10) });
+    dropCachedUser(target.id);
     return { ok: true };
   }
 
@@ -178,6 +181,7 @@ export class UsersService implements OnApplicationBootstrap {
           role: Role.ADMINISTRATOR,
           status: AccountStatus.APPROVED,
         });
+        dropCachedUser(existing.id);
         this.logger.log(`Password reset for administrator "${username}"`);
       }
       return;
@@ -628,6 +632,7 @@ export class UsersService implements OnApplicationBootstrap {
   // Settings: the person's own Drive folder link (empty clears it).
   async setDriveFolder(userId: string, url: string | undefined) {
     await this.usersRepo.update(userId, { driveFolderUrl: cleanFolderLink(url) } as any);
+    dropCachedUser(userId);
     return this.findById(userId);
   }
 
