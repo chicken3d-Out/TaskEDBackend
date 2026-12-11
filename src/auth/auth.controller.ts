@@ -19,6 +19,8 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
 import { GoogleProfilePayload } from './google.strategy';
+import { createLoginCode, consumeLoginCode } from './login-codes';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('auth')
 export class AuthController {
@@ -61,9 +63,20 @@ export class AuthController {
     }
   }
 
+  // Trades the one-time code from the Google redirect for the real token.
+  @Post('exchange')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  exchange(@Body() body: { code?: string }) {
+    const token = consumeLoginCode(body?.code);
+    if (!token) throw new HttpException('This sign-in link has expired. Please sign in again.', HttpStatus.UNAUTHORIZED);
+    return { token };
+  }
+
   // Administrator sign-in: username + password (no Google).
   @Post('admin-login')
   @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async adminLogin(@Req() req: any, @Body() body: { username: string; password: string }) {
     const key = this.throttleKey(req, body?.username);
     this.assertNotThrottled(key);
@@ -114,7 +127,8 @@ export class AuthController {
       }
       throw e;
     }
-    const token = this.authService.issueToken(user);
+    // The redirect carries a one-time code, never the token itself (see login-codes.ts).
+    const code = createLoginCode(this.authService.issueToken(user));
 
     // Mobile (Capacitor) logins run in the system browser, so hand the token
     // back to the app through its custom-scheme deep link. An HTML bridge page
@@ -122,7 +136,7 @@ export class AuthController {
     // to custom schemes that aren't user-initiated.
     if (req.query?.state === 'mobile') {
       const scheme = this.config.get<string>('MOBILE_APP_SCHEME', 'ph.gov.deped.leyte.tasked');
-      const deepLink = `${scheme}://auth?token=${encodeURIComponent(token)}`;
+      const deepLink = `${scheme}://auth?code=${encodeURIComponent(code)}`;
       res.type('html').send(`<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>TaskEd</title>
 <meta http-equiv="refresh" content="0;url=${deepLink}">
@@ -133,8 +147,8 @@ export class AuthController {
     }
 
     const frontendUrl = this.config.get<string>('FRONTEND_URL', 'http://localhost:4200');
-    // Frontend reads `token` off the URL, stores it, then calls GET /users/me
+    // Frontend reads `code` off the URL, trades it at POST /auth/exchange, then calls GET /users/me
     // to decide whether to route to registration / pending / the app.
-    res.redirect(`${frontendUrl}/auth/callback?token=${encodeURIComponent(token)}`);
+    res.redirect(`${frontendUrl}/auth/callback?code=${encodeURIComponent(code)}`);
   }
 }

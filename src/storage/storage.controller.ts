@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { BadRequestException, Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { SkipApprovalCheck } from '../common/decorators/skip-approval-check.decorator';
@@ -15,6 +16,7 @@ export class StorageController {
 
   // Ticket attachments / update images (a picture or a PDF only).
   @Post('sign')
+  @Throttle({ default: { limit: 40, ttl: 60_000 } })
   signAttachment(@CurrentUser() user: User, @Body() body: { fileName: string; contentType: string }) {
     if (!body.fileName || body.fileName.length > MAX_FILENAME_LENGTH) {
       throw new BadRequestException('A valid fileName is required');
@@ -36,6 +38,7 @@ export class StorageController {
   // form), JPG only. The browser resizes it to a small square first.
   @SkipApprovalCheck()
   @Post('sign-avatar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   signAvatar(@CurrentUser() user: User) {
     return this.storageService.signUpload(user.id, 'avatar');
   }

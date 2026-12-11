@@ -1,3 +1,4 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ApprovedGuard } from '../common/guards/approved.guard';
@@ -29,6 +30,7 @@ export class ForumController {
   }
 
   @Post('questions')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   createQuestion(@CurrentUser() user: User, @Body() body: { title: string; body: string }) {
     return this.forumService.createQuestion(user, body.title, body.body);
   }
@@ -39,6 +41,7 @@ export class ForumController {
   }
 
   @Post('questions/:id/replies')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   createReply(
     @CurrentUser() user: User,
     @Param('id') id: string,

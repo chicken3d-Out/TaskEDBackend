@@ -29,7 +29,7 @@ export default new DataSource({
   // On for Neon (any *.neon.tech host) or when DB_SSL is true / 1, in any case.
   ssl:
     /^(true|1)$/i.test((process.env.DB_SSL || '').trim()) || /neon\.tech$/i.test((process.env.DB_HOST || '').trim())
-      ? { rejectUnauthorized: false }
+      ? { rejectUnauthorized: !/^(true|1)$/i.test((process.env.DB_SSL_INSECURE || '').trim()) }
       : false,
   entities: [
     User,

@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ScheduleModule } from '@nestjs/schedule';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { createHash } from 'crypto';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { SchoolsModule } from './schools/schools.module';
@@ -53,6 +56,15 @@ import { DbKeepAliveService } from './db-keepalive.service';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
+    // Request limits. Signed-in requests are counted per login session, others per address.
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
+      getTracker: (req: any) => {
+        const h = String(req.headers?.authorization ?? '');
+        return h.startsWith('Bearer ') ? 't:' + createHash('sha256').update(h).digest('hex').slice(0, 24) : 'ip:' + (req.ip ?? 'unknown');
+      },
+      skipIf: (ctx) => ctx.switchToHttp().getRequest().path === '/health',
+    }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -67,7 +79,7 @@ import { DbKeepAliveService } from './db-keepalive.service';
         ssl:
           /^(true|1)$/i.test(String(config.get('DB_SSL', '')).trim()) ||
           /neon\.tech$/i.test(String(config.get('DB_HOST', '')).trim())
-            ? { rejectUnauthorized: false }
+            ? { rejectUnauthorized: !/^(true|1)$/i.test(String(config.get('DB_SSL_INSECURE', '')).trim()) }
             : false,
         // Serverless databases (Neon) sleep after a few idle minutes and need a
         // couple of seconds to wake. Wait for them instead of failing the request,
@@ -109,9 +121,9 @@ import { DbKeepAliveService } from './db-keepalive.service';
           BugReport,
           TravelAttachment,
         ],
-        // Fine for local dev; switch to migrations (npm run migration:run)
-        // before this ever touches a real deployment.
-        synchronize: config.get('NODE_ENV') !== 'production',
+        // Never let TypeORM change the live database by itself: tables change only through
+        // migrations. For a throw-away local database, set DB_SYNCHRONIZE=true (ignored in production).
+        synchronize: config.get('NODE_ENV') !== 'production' && /^(true|1)$/i.test(String(config.get('DB_SYNCHRONIZE', '')).trim()),
       }),
     }),
     AuthModule,
